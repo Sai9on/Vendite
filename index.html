@@ -453,10 +453,33 @@ button {
     margin-bottom: 10px;
 }
 
+.client-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
 .client-name {
     font-size: 17px;
     font-weight: 750;
-    margin-bottom: 10px;
+    overflow-wrap: anywhere;
+}
+
+.client-toggle {
+    width: auto;
+    min-width: 36px;
+    min-height: 34px;
+    margin: 0;
+    padding: 0 11px;
+    background: #e8e8ed;
+    color: #111;
+    font-size: 19px;
+    line-height: 1;
+}
+
+.client-stats {
+    margin-top: 12px;
 }
 
 .creditor-row {
@@ -776,18 +799,23 @@ button {
         <div class="grid">
 
             <div class="stat">
-                <div class="stat-label">Incasso netto</div>
-                <div class="stat-value" id="monthlyNet">€0,00</div>
-            </div>
-
-            <div class="stat">
                 <div class="stat-label">Quantità venduta</div>
                 <div class="stat-value" id="monthlySold">0 g</div>
             </div>
 
             <div class="stat">
+                <div class="stat-label">Incasso netto</div>
+                <div class="stat-value" id="monthlyNet">€0,00</div>
+            </div>
+
+            <div class="stat">
                 <div class="stat-label">Consumo personale</div>
                 <div class="stat-value" id="monthlyPersonal">0 g</div>
+            </div>
+
+            <div class="stat">
+                <div class="stat-label">Consumo personale ogni 7 giorni</div>
+                <div class="stat-value" id="monthlyPersonalWeekly">0 g</div>
             </div>
 
         </div>
@@ -1359,9 +1387,7 @@ button {
 
         const availableLoads = data.loads
             .filter(load => getLoadStats(load).remaining > 0)
-            .sort((a, b) =>
-                getLoadStats(b).remaining - getLoadStats(a).remaining
-            );
+            .sort((a, b) => new Date(a.date) - new Date(b.date));
 
         availableLoads.forEach(load => {
 
@@ -1391,7 +1417,27 @@ button {
             return;
         }
 
-        data.loads.forEach(load => {
+        const orderedLoads = [...data.loads].sort((a, b) => {
+
+            const statsA = getLoadStats(a);
+            const statsB = getLoadStats(b);
+
+            const exhaustedA = statsA.remaining <= 0 && statsA.initialQuantity > 0;
+            const exhaustedB = statsB.remaining <= 0 && statsB.initialQuantity > 0;
+
+            if (exhaustedA !== exhaustedB) {
+                return exhaustedA ? 1 : -1;
+            }
+
+            if (exhaustedA && exhaustedB) {
+                return new Date(statsB.exhaustedDate || 0) -
+                    new Date(statsA.exhaustedDate || 0);
+            }
+
+            return new Date(a.date) - new Date(b.date);
+        });
+
+        orderedLoads.forEach(load => {
 
             const stats = getLoadStats(load);
             const card = document.createElement("div");
@@ -1910,9 +1956,23 @@ button {
 
         });
 
+        const today = new Date();
+        const isCurrentMonth =
+            today.getFullYear() === year &&
+            today.getMonth() === month;
+
+        const elapsedDays = isCurrentMonth
+            ? today.getDate()
+            : lastDay.getDate();
+
+        const personalWeekly = elapsedDays > 0
+            ? personal / elapsedDays * 7
+            : 0;
+
         $("monthlyNet").textContent = money(net);
         $("monthlySold").textContent = grams(sold);
         $("monthlyPersonal").textContent = grams(personal);
+        $("monthlyPersonalWeekly").textContent = grams(personalWeekly);
     }
 
 
@@ -1967,6 +2027,7 @@ button {
             let averageDays = null;
             let weeklyQuantity = null;
             let daysSinceLast = null;
+            let nextPurchaseDate = null;
 
             if (dates.length >= 2) {
 
@@ -1994,6 +2055,13 @@ button {
                 if (elapsedDays > 0) {
                     weeklyQuantity = client.quantity / elapsedDays * 7;
                 }
+
+                const estimatedDate = new Date(last);
+                estimatedDate.setDate(
+                    estimatedDate.getDate() + Math.round(averageDays)
+                );
+
+                nextPurchaseDate = estimatedDate;
             }
 
             if (dates.length) {
@@ -2015,7 +2083,8 @@ button {
                 ...client,
                 averageDays,
                 weeklyQuantity,
-                daysSinceLast
+                daysSinceLast,
+                nextPurchaseDate
             };
 
         }).sort((a, b) => b.quantity - a.quantity);
@@ -2035,7 +2104,7 @@ button {
             return;
         }
 
-        clients.forEach(client => {
+        clients.forEach((client, index) => {
 
             const average = client.quantity > 0 ? client.revenue / client.quantity : 0;
             const net = client.revenue - client.cost;
@@ -2055,59 +2124,84 @@ button {
                 ? client.daysSinceLast + " giorni"
                 : "Non disponibile";
 
+            const nextPurchase = client.nextPurchaseDate
+                ? formatDate(client.nextPurchaseDate)
+                : "Dati insufficienti";
+
             const card = document.createElement("div");
 
             card.className = "client-card";
 
             card.innerHTML = `
 
-                <div class="client-name">${escapeHtml(client.name)}</div>
+                <div class="client-heading">
 
-                <div class="load-grid">
+                    <div class="client-name">${escapeHtml(client.name)}</div>
 
-                    <div class="load-stat">
-                        <div class="load-stat-label">Quantità Venduta</div>
-                        <div class="load-stat-value">${grams(client.quantity)}</div>
-                    </div>
+                    <button
+                        class="client-toggle"
+                        type="button"
+                        aria-label="Mostra statistiche"
+                        aria-expanded="false"
+                        data-client-toggle="${index}"
+                    >+</button>
 
-                    <div class="load-stat">
-                        <div class="load-stat-label">Totale Incasso</div>
-                        <div class="load-stat-value">${money(client.revenue)}</div>
-                    </div>
+                </div>
 
-                    <div class="load-stat">
-                        <div class="load-stat-label">Costo per Me</div>
-                        <div class="load-stat-value">${money(client.cost)}</div>
-                    </div>
+                <div class="client-stats hidden">
 
-                    <div class="load-stat">
-                        <div class="load-stat-label">Incasso Netto</div>
-                        <div class="load-stat-value">${money(net)}</div>
-                    </div>
+                    <div class="load-grid">
 
-                    <div class="load-stat">
-                        <div class="load-stat-label">Prezzo al Grammo</div>
-                        <div class="load-stat-value">${pricePerGram(average)}</div>
-                    </div>
+                        <div class="load-stat">
+                            <div class="load-stat-label">Quantità Venduta</div>
+                            <div class="load-stat-value">${grams(client.quantity)}</div>
+                        </div>
 
-                    <div class="load-stat">
-                        <div class="load-stat-label">Margine</div>
-                        <div class="load-stat-value">${percentage(margin)}</div>
-                    </div>
+                        <div class="load-stat">
+                            <div class="load-stat-label">Totale Incasso</div>
+                            <div class="load-stat-value">${money(client.revenue)}</div>
+                        </div>
 
-                    <div class="load-stat">
-                        <div class="load-stat-label">Frequenza media acquisti</div>
-                        <div class="load-stat-value">${averageDays}</div>
-                    </div>
+                        <div class="load-stat">
+                            <div class="load-stat-label">Costo per Me</div>
+                            <div class="load-stat-value">${money(client.cost)}</div>
+                        </div>
 
-                    <div class="load-stat">
-                        <div class="load-stat-label">Quantità media ogni 7 giorni</div>
-                        <div class="load-stat-value">${weeklyQuantity}</div>
-                    </div>
+                        <div class="load-stat">
+                            <div class="load-stat-label">Incasso Netto</div>
+                            <div class="load-stat-value">${money(net)}</div>
+                        </div>
 
-                    <div class="load-stat">
-                        <div class="load-stat-label">Ultimo acquisto</div>
-                        <div class="load-stat-value">${daysSinceLast}</div>
+                        <div class="load-stat">
+                            <div class="load-stat-label">Prezzo al Grammo</div>
+                            <div class="load-stat-value">${pricePerGram(average)}</div>
+                        </div>
+
+                        <div class="load-stat">
+                            <div class="load-stat-label">Margine</div>
+                            <div class="load-stat-value">${percentage(margin)}</div>
+                        </div>
+
+                        <div class="load-stat">
+                            <div class="load-stat-label">Frequenza media acquisti</div>
+                            <div class="load-stat-value">${averageDays}</div>
+                        </div>
+
+                        <div class="load-stat">
+                            <div class="load-stat-label">Quantità media ogni 7 giorni</div>
+                            <div class="load-stat-value">${weeklyQuantity}</div>
+                        </div>
+
+                        <div class="load-stat">
+                            <div class="load-stat-label">Ultimo acquisto</div>
+                            <div class="load-stat-value">${daysSinceLast}</div>
+                        </div>
+
+                        <div class="load-stat">
+                            <div class="load-stat-label">Stima prossimo acquisto</div>
+                            <div class="load-stat-value">${nextPurchase}</div>
+                        </div>
+
                     </div>
 
                 </div>
@@ -2284,6 +2378,26 @@ button {
         showAllHistory = !showAllHistory;
         renderHistory();
 
+    });
+
+
+    $("clientsList").addEventListener("click", event => {
+
+        const button = event.target.closest("[data-client-toggle]");
+
+        if (!button) return;
+
+        const card = button.closest(".client-card");
+        const stats = card.querySelector(".client-stats");
+        const isOpening = stats.classList.contains("hidden");
+
+        stats.classList.toggle("hidden", !isOpening);
+        button.textContent = isOpening ? "−" : "+";
+        button.setAttribute("aria-expanded", String(isOpening));
+        button.setAttribute(
+            "aria-label",
+            isOpening ? "Nascondi statistiche" : "Mostra statistiche"
+        );
     });
 
 
