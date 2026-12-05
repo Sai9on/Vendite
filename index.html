@@ -218,6 +218,10 @@ button {
     margin-bottom: 0;
 }
 
+.section-content {
+    margin-top: 15px;
+}
+
 .chevron {
     font-size: 22px;
     color: #888;
@@ -700,39 +704,46 @@ button {
     <!-- REGISTRA VENDITA -->
     <div class="card">
 
-        <div class="card-title">Registra vendita</div>
-
-        <label for="saleLoad">Carico</label>
-        <select id="saleLoad">
-            <option value="">Seleziona carico</option>
-        </select>
-
-        <label for="buyerName">Nome acquirente</label>
-        <input id="buyerName" type="text" placeholder="Es. Mario Rossi" maxlength="80">
-
-        <label for="saleQty">Quantità venduta</label>
-        <input id="saleQty" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Es. 50">
-
-        <label for="salePrice">Prezzo totale</label>
-        <input id="salePrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Es. 100">
-
-        <label for="saleDate">Data vendita</label>
-        <input id="saleDate" type="date">
-
-        <label for="saleReceived">Ricevuto</label>
-        <input id="saleReceived" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Es. 60">
-
-        <label for="saleOwed">Da ricevere</label>
-        <input id="saleOwed" type="number" readonly value="0">
-
-        <div class="paid-row">
-            <input type="checkbox" id="salePaid">
-            <label for="salePaid" style="margin:0">Già pagata</label>
+        <div class="dashboard-header clickable" id="saleToggle">
+            <div class="card-title">Registra vendita</div>
+            <div class="chevron" id="saleChevron">▼</div>
         </div>
 
-        <button class="primary" id="addSale">Aggiungi vendita</button>
+        <div class="section-content hidden" id="saleContent">
 
-        <div class="message" id="saleMessage"></div>
+            <label for="saleLoad">Carico</label>
+            <select id="saleLoad">
+                <option value="">Seleziona carico</option>
+            </select>
+
+            <label for="buyerName">Nome acquirente</label>
+            <input id="buyerName" type="text" placeholder="Es. Mario Rossi" maxlength="80">
+
+            <label for="saleQty">Quantità venduta</label>
+            <input id="saleQty" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Es. 50">
+
+            <label for="salePrice">Prezzo totale</label>
+            <input id="salePrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Es. 100">
+
+            <label for="saleDate">Data vendita</label>
+            <input id="saleDate" type="date">
+
+            <label for="saleReceived">Ricevuto</label>
+            <input id="saleReceived" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Es. 60">
+
+            <label for="saleOwed">Da ricevere</label>
+            <input id="saleOwed" type="number" readonly value="0">
+
+            <div class="paid-row">
+                <input type="checkbox" id="salePaid">
+                <label for="salePaid" style="margin:0">Già pagata</label>
+            </div>
+
+            <button class="primary" id="addSale">Aggiungi vendita</button>
+
+            <div class="message" id="saleMessage"></div>
+
+        </div>
 
     </div>
 
@@ -740,23 +751,30 @@ button {
     <!-- CARICO INIZIALE -->
     <div class="card">
 
-        <div class="card-title">Carico iniziale</div>
+        <div class="dashboard-header clickable" id="initialToggle">
+            <div class="card-title">Carico iniziale</div>
+            <div class="chevron" id="initialChevron">▼</div>
+        </div>
 
-        <label for="initialName">Nome</label>
-        <input id="initialName" type="text" placeholder="Es. Primo carico" maxlength="50">
+        <div class="section-content hidden" id="initialContent">
 
-        <label for="initialQty">Quantità totale</label>
-        <input id="initialQty" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Es. 1000">
+            <label for="initialName">Nome</label>
+            <input id="initialName" type="text" placeholder="Es. Primo carico" maxlength="50">
 
-        <label for="initialPrice">Costo totale</label>
-        <input id="initialPrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Es. 500">
+            <label for="initialQty">Quantità totale</label>
+            <input id="initialQty" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Es. 1000">
 
-        <label for="initialDate">Data carico</label>
-        <input id="initialDate" type="date">
+            <label for="initialPrice">Costo totale</label>
+            <input id="initialPrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Es. 500">
 
-        <button class="primary" id="saveInitial">Salva carico iniziale</button>
+            <label for="initialDate">Data carico</label>
+            <input id="initialDate" type="date">
 
-        <div class="message" id="initialMessage"></div>
+            <button class="primary" id="saveInitial">Salva carico iniziale</button>
+
+            <div class="message" id="initialMessage"></div>
+
+        </div>
 
     </div>
 
@@ -766,7 +784,7 @@ button {
 
         <div class="card-heading-row">
             <div class="card-title">Storico vendite</div>
-            <button class="history-toggle hidden" id="historyToggle">Mostra tutte</button>
+            <button class="history-toggle hidden" id="historyToggle" type="button">Mostra tutto</button>
         </div>
 
         <div id="salesList">
@@ -1653,13 +1671,12 @@ button {
         container.innerHTML = "";
 
         const history = getHistory();
-        const sales = history.filter(item => item.type === "sale");
 
-        $("historyToggle").classList.toggle("hidden", sales.length <= 5);
+        $("historyToggle").classList.toggle("hidden", history.length <= 5);
 
         $("historyToggle").textContent = showAllHistory
             ? "Mostra meno"
-            : "Mostra tutte";
+            : "Mostra tutto";
 
         if (!history.length) {
 
@@ -1670,16 +1687,9 @@ button {
             return;
         }
 
-        const visibleSales = showAllHistory
-            ? sales
-            : sales.slice(0, 5);
-
-        const visibleIds = new Set(visibleSales.map(item => item.id));
-
-        // I carichi iniziali restano sempre visibili.
-        const visibleHistory = history.filter(item =>
-            item.type === "initial" || visibleIds.has(item.id)
-        );
+        const visibleHistory = showAllHistory
+            ? history
+            : history.slice(0, 5);
 
         visibleHistory.forEach(item => {
 
@@ -2002,7 +2012,8 @@ button {
                         quantity: 0,
                         revenue: 0,
                         cost: 0,
-                        dates: []
+                        dates: [],
+                        quantitiesByDate: {}
                     };
                 }
 
@@ -2014,6 +2025,10 @@ button {
 
                 if (date) {
                     clients[key].dates.push(date);
+
+                    clients[key].quantitiesByDate[date] =
+                        (clients[key].quantitiesByDate[date] || 0) +
+                        number(sale.quantity);
                 }
 
             });
@@ -2032,15 +2047,31 @@ button {
             if (dates.length >= 2) {
 
                 let totalDays = 0;
+                let totalDailyConsumption = 0;
+                let intervalCount = 0;
 
                 for (let i = 1; i < dates.length; i++) {
 
                     const previous = new Date(dates[i - 1] + "T00:00:00");
                     const current = new Date(dates[i] + "T00:00:00");
 
-                    totalDays += Math.round(
+                    const intervalDays = Math.round(
                         (current - previous) / 86400000
                     );
+
+                    totalDays += intervalDays;
+
+                    if (intervalDays > 0) {
+
+                        const previousQuantity =
+                            client.quantitiesByDate[dates[i - 1]] || 0;
+
+                        const dailyConsumption =
+                            previousQuantity / intervalDays;
+
+                        totalDailyConsumption += dailyConsumption;
+                        intervalCount++;
+                    }
                 }
 
                 averageDays = totalDays / (dates.length - 1);
@@ -2056,12 +2087,28 @@ button {
                     weeklyQuantity = client.quantity / elapsedDays * 7;
                 }
 
-                const estimatedDate = new Date(last);
-                estimatedDate.setDate(
-                    estimatedDate.getDate() + Math.round(averageDays)
-                );
+                if (intervalCount > 0) {
 
-                nextPurchaseDate = estimatedDate;
+                    const averageDailyConsumption =
+                        totalDailyConsumption / intervalCount;
+
+                    const lastQuantity =
+                        client.quantitiesByDate[dates[dates.length - 1]] || 0;
+
+                    if (averageDailyConsumption > 0 && lastQuantity > 0) {
+
+                        const estimatedDays =
+                            lastQuantity / averageDailyConsumption;
+
+                        const estimatedDate = new Date(last);
+
+                        estimatedDate.setDate(
+                            estimatedDate.getDate() + Math.round(estimatedDays)
+                        );
+
+                        nextPurchaseDate = estimatedDate;
+                    }
+                }
             }
 
             if (dates.length) {
@@ -2378,6 +2425,28 @@ button {
         showAllHistory = !showAllHistory;
         renderHistory();
 
+    });
+
+
+    $("saleToggle").addEventListener("click", () => {
+
+        const content = $("saleContent");
+        const chevron = $("saleChevron");
+        const isOpening = content.classList.contains("hidden");
+
+        content.classList.toggle("hidden", !isOpening);
+        chevron.classList.toggle("open", isOpening);
+    });
+
+
+    $("initialToggle").addEventListener("click", () => {
+
+        const content = $("initialContent");
+        const chevron = $("initialChevron");
+        const isOpening = content.classList.contains("hidden");
+
+        content.classList.toggle("hidden", !isOpening);
+        chevron.classList.toggle("open", isOpening);
     });
 
 
