@@ -728,6 +728,11 @@ button {
             <label for="saleDate">Data vendita</label>
             <input id="saleDate" type="date">
 
+            <div class="paid-row">
+                <input type="checkbox" id="saleIncludeForecast" checked>
+                <label for="saleIncludeForecast" style="margin:0">Includi nelle statistiche della previsione</label>
+            </div>
+
             <label for="saleReceived">Ricevuto</label>
             <input id="saleReceived" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Es. 60">
 
@@ -1847,6 +1852,11 @@ button {
                                 <label>Data vendita</label>
                                 <input type="date" data-sale-field="date" value="${dateInputValue(item.sale.date)}">
 
+                                <div class="paid-row">
+                                    <input type="checkbox" data-sale-field="includeForecast" ${item.sale.includeInForecast !== false ? "checked" : ""}>
+                                    <label style="margin:0">Includi nelle statistiche della previsione</label>
+                                </div>
+
                                 <label>Ricevuto</label>
                                 <input type="number" min="0" step="0.01" data-sale-field="received" value="${item.sale.received}" ${item.sale.paid ? "readonly" : ""}>
 
@@ -2013,7 +2023,9 @@ button {
                         revenue: 0,
                         cost: 0,
                         dates: [],
-                        quantitiesByDate: {}
+                        quantitiesByDate: {},
+                        forecastDates: [],
+                        forecastQuantitiesByDate: {}
                     };
                 }
 
@@ -2024,11 +2036,21 @@ button {
                 const date = dateInputValue(sale.date);
 
                 if (date) {
+
                     clients[key].dates.push(date);
 
                     clients[key].quantitiesByDate[date] =
                         (clients[key].quantitiesByDate[date] || 0) +
                         number(sale.quantity);
+
+                    if (sale.includeInForecast !== false) {
+
+                        clients[key].forecastDates.push(date);
+
+                        clients[key].forecastQuantitiesByDate[date] =
+                            (clients[key].forecastQuantitiesByDate[date] || 0) +
+                            number(sale.quantity);
+                    }
                 }
 
             });
@@ -2040,9 +2062,6 @@ button {
             const dates = [...new Set(client.dates)].sort();
 
             let averageDays = null;
-            let weeklyQuantity = null;
-            let daysSinceLast = null;
-            let nextPurchaseDate = null;
 
             if (dates.length >= 2) {
 
@@ -2061,67 +2080,89 @@ button {
                 }
 
                 averageDays = totalDays / (dates.length - 1);
-
-                const first = new Date(dates[0] + "T00:00:00");
-                const last = new Date(dates[dates.length - 1] + "T00:00:00");
-
-                const elapsedDays = Math.round(
-                    (last - first) / 86400000
-                );
-
-                if (elapsedDays > 0) {
-
-                    weeklyQuantity = client.quantity / elapsedDays * 7;
-
-                    let previousQuantity = 0;
-
-                    for (let i = 0; i < dates.length - 1; i++) {
-                        previousQuantity +=
-                            client.quantitiesByDate[dates[i]] || 0;
-                    }
-
-                    const lastQuantity =
-                        client.quantitiesByDate[dates[dates.length - 1]] || 0;
-
-                    const averageDailyConsumption =
-                        previousQuantity / elapsedDays;
-
-                    if (averageDailyConsumption > 0 && lastQuantity > 0) {
-
-                        const estimatedDays =
-                            lastQuantity / averageDailyConsumption;
-
-                        const estimatedDate = new Date(last);
-
-                        estimatedDate.setDate(
-                            estimatedDate.getDate() + Math.round(estimatedDays)
-                        );
-
-                        nextPurchaseDate = estimatedDate;
-                    }
-                }
             }
 
-            if (dates.length) {
+            const forecastDates = [
+                ...new Set(client.forecastDates)
+            ].sort();
 
-                const latest = new Date(
-                    dates[dates.length - 1] + "T00:00:00"
-                );
+            let averagePurchaseQuantity = null;
+            let averageDailyConsumption = null;
+            let lastPurchase = null;
+            let nextPurchaseDate = null;
 
-                const today = new Date();
-                today.setHours(0, 0, 0, 0);
+            if (forecastDates.length > 0) {
 
-                daysSinceLast = Math.max(
-                    0,
-                    Math.floor((today - latest) / 86400000)
-                );
+                let totalForecastQuantity = 0;
+
+                forecastDates.forEach(date => {
+                    totalForecastQuantity +=
+                        client.forecastQuantitiesByDate[date] || 0;
+                });
+
+                averagePurchaseQuantity =
+                    totalForecastQuantity / forecastDates.length;
+
+                const lastDate = forecastDates[forecastDates.length - 1];
+
+                const lastQuantity =
+                    client.forecastQuantitiesByDate[lastDate] || 0;
+
+                lastPurchase = {
+                    date: lastDate,
+                    quantity: lastQuantity
+                };
+
+                if (forecastDates.length >= 2) {
+
+                    const first = new Date(
+                        forecastDates[0] + "T00:00:00"
+                    );
+
+                    const last = new Date(
+                        lastDate + "T00:00:00"
+                    );
+
+                    const elapsedDays = Math.round(
+                        (last - first) / 86400000
+                    );
+
+                    let consumedQuantity = 0;
+
+                    for (let i = 0; i < forecastDates.length - 1; i++) {
+
+                        consumedQuantity +=
+                            client.forecastQuantitiesByDate[forecastDates[i]] || 0;
+                    }
+
+                    if (elapsedDays > 0) {
+
+                        averageDailyConsumption =
+                            consumedQuantity / elapsedDays;
+
+                        if (averageDailyConsumption > 0 && lastQuantity > 0) {
+
+                            const estimatedDays =
+                                lastQuantity / averageDailyConsumption;
+
+                            const estimatedDate = new Date(last);
+
+                            estimatedDate.setDate(
+                                estimatedDate.getDate() + Math.round(estimatedDays)
+                            );
+
+                            nextPurchaseDate = estimatedDate;
+                        }
+                    }
+                }
             }
 
             return {
                 ...client,
                 averageDays,
-                weeklyQuantity,
-                daysSinceLast,
+                averagePurchaseQuantity,
+                averageDailyConsumption,
+                lastPurchase,
                 nextPurchaseDate
             };
 
@@ -2154,12 +2195,16 @@ button {
                 ? client.averageDays.toFixed(1).replace(".", ",") + " giorni"
                 : "Non disponibile";
 
-            const weeklyQuantity = client.weeklyQuantity !== null
-                ? grams(client.weeklyQuantity)
+            const averagePurchaseQuantity = client.averagePurchaseQuantity !== null
+                ? grams(client.averagePurchaseQuantity)
                 : "Non disponibile";
 
-            const daysSinceLast = client.daysSinceLast !== null
-                ? client.daysSinceLast + " giorni"
+            const averageDailyConsumption = client.averageDailyConsumption !== null
+                ? grams(client.averageDailyConsumption) + " / giorno"
+                : "Dati insufficienti";
+
+            const lastPurchase = client.lastPurchase
+                ? formatDate(client.lastPurchase.date) + " · " + grams(client.lastPurchase.quantity)
                 : "Non disponibile";
 
             const nextPurchase = client.nextPurchaseDate
@@ -2226,13 +2271,18 @@ button {
                         </div>
 
                         <div class="load-stat">
-                            <div class="load-stat-label">Quantità media ogni 7 giorni</div>
-                            <div class="load-stat-value">${weeklyQuantity}</div>
+                            <div class="load-stat-label">Quantità media acquistata</div>
+                            <div class="load-stat-value">${averagePurchaseQuantity}</div>
+                        </div>
+
+                        <div class="load-stat">
+                            <div class="load-stat-label">Consumo medio giornaliero</div>
+                            <div class="load-stat-value">${averageDailyConsumption}</div>
                         </div>
 
                         <div class="load-stat">
                             <div class="load-stat-label">Ultimo acquisto</div>
-                            <div class="load-stat-value">${daysSinceLast}</div>
+                            <div class="load-stat-value">${lastPurchase}</div>
                         </div>
 
                         <div class="load-stat">
@@ -2638,6 +2688,7 @@ button {
         const date = dateFromInput($("saleDate").value);
 
         const paid = $("salePaid").checked;
+        const includeInForecast = $("saleIncludeForecast").checked;
 
         const received = paid
             ? price
@@ -2709,7 +2760,8 @@ button {
             received: received,
             owed: owed,
             date: date,
-            paid: paid
+            paid: paid,
+            includeInForecast: includeInForecast
 
         });
 
@@ -2722,6 +2774,7 @@ button {
         $("saleReceived").value = "";
         $("saleOwed").value = "0";
         $("salePaid").checked = false;
+        $("saleIncludeForecast").checked = true;
         $("saleReceived").readOnly = false;
         $("saleDate").value = dateInputValue(new Date());
 
@@ -2801,6 +2854,8 @@ button {
             const dateText = fields.querySelector('[data-sale-field="date"]').value;
             const receivedText = fields.querySelector('[data-sale-field="received"]').value;
             const paid = fields.querySelector('[data-sale-field="paid"]').checked;
+            const includeInForecast =
+                fields.querySelector('[data-sale-field="includeForecast"]').checked;
 
             const quantity = number(quantityText);
             const price = number(priceText);
@@ -2852,6 +2907,7 @@ button {
             sale.received = received;
             sale.owed = paid ? 0 : price - received;
             sale.paid = paid;
+            sale.includeInForecast = includeInForecast;
 
             delete data.creditorPayments[sale.id];
 
@@ -2957,6 +3013,7 @@ button {
         $("saleReceived").value = "";
         $("saleOwed").value = "0";
         $("salePaid").checked = false;
+        $("saleIncludeForecast").checked = true;
         $("saleReceived").readOnly = false;
         $("saleDate").value = dateInputValue(new Date());
 
