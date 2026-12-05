@@ -243,6 +243,28 @@ button {
     margin-bottom: 0;
 }
 
+.load-card.exhausted {
+    background: #ededf1;
+    position: relative;
+    overflow: hidden;
+}
+
+.load-card.exhausted::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 15px;
+    right: 15px;
+    height: 4px;
+    background: #d45b5b;
+    border-radius: 0 0 5px 5px;
+}
+
+.load-card.exhausted .load-name {
+    color: #888;
+    text-decoration: line-through;
+}
+
 .load-name {
     font-size: 17px;
     font-weight: 750;
@@ -260,6 +282,7 @@ button {
     color: #888;
     font-weight: 400;
     white-space: nowrap;
+    text-align: right;
 }
 
 .load-grid {
@@ -474,6 +497,64 @@ button {
     white-space: nowrap;
 }
 
+.card-heading-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 15px;
+}
+
+.card-heading-row .card-title {
+    margin: 0;
+}
+
+.history-toggle {
+    width: auto;
+    min-height: 34px;
+    margin: 0;
+    padding: 0 11px;
+    background: #eee;
+    color: #111;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.month-navigation {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.month-arrow {
+    width: 42px;
+    min-width: 42px;
+    height: 38px;
+    min-height: 38px;
+    margin: 0;
+    padding: 0;
+    border-radius: 12px;
+    background: #eee;
+    color: #111;
+    font-size: 23px;
+}
+
+.month-label {
+    font-size: 16px;
+    font-weight: 750;
+    text-align: center;
+    text-transform: capitalize;
+}
+
+.month-range {
+    text-align: center;
+    font-size: 12px;
+    color: #888;
+    margin-top: 3px;
+}
+
 @media (max-width: 380px) {
     .load-grid {
         grid-template-columns: 1fr;
@@ -660,13 +741,56 @@ button {
     <!-- STORICO -->
     <div class="card">
 
-        <div class="card-title">Storico vendite</div>
+        <div class="card-heading-row">
+            <div class="card-title">Storico vendite</div>
+            <button class="history-toggle hidden" id="historyToggle">Mostra tutte</button>
+        </div>
 
         <div id="salesList">
             <div class="empty">Nessun movimento registrato</div>
         </div>
 
         <div id="historyTotal"></div>
+
+    </div>
+
+
+    <!-- RESOCONTO MENSILE -->
+    <div class="card">
+
+        <div class="card-title">Resoconto mensile</div>
+
+        <div class="month-navigation">
+
+            <button class="month-arrow" id="previousMonth" type="button">‹</button>
+
+            <div>
+                <div class="month-label" id="monthLabel"></div>
+                <div class="month-range" id="monthRange"></div>
+            </div>
+
+            <button class="month-arrow" id="nextMonth" type="button">›</button>
+
+        </div>
+
+        <div class="grid">
+
+            <div class="stat">
+                <div class="stat-label">Incasso netto</div>
+                <div class="stat-value" id="monthlyNet">€0,00</div>
+            </div>
+
+            <div class="stat">
+                <div class="stat-label">Quantità venduta</div>
+                <div class="stat-value" id="monthlySold">0 g</div>
+            </div>
+
+            <div class="stat">
+                <div class="stat-label">Consumo personale</div>
+                <div class="stat-value" id="monthlyPersonal">0 g</div>
+            </div>
+
+        </div>
 
     </div>
 
@@ -716,6 +840,13 @@ button {
 
     let editingLoadId = null;
     let editingSaleId = null;
+    let showAllHistory = false;
+
+    let selectedMonth = new Date(
+        new Date().getFullYear(),
+        new Date().getMonth(),
+        1
+    );
 
     const $ = id => document.getElementById(id);
 
@@ -733,6 +864,11 @@ button {
             .trim()
             .replace(/\s+/g, " ")
             .toLocaleLowerCase("it-IT");
+    }
+
+
+    function isPersonalSale(sale) {
+        return normalizeName(sale.buyerName) === "io";
     }
 
 
@@ -1022,6 +1158,39 @@ button {
     }
 
 
+    function getExhaustedDate(load) {
+
+        const initialQuantity = number(load.initialQuantity);
+
+        if (initialQuantity <= 0) return null;
+
+        const events = (Array.isArray(load.sales) ? load.sales : [])
+            .map(sale => ({
+                quantity: number(sale.quantity),
+                date: sale.date
+            }))
+            .filter(event =>
+                event.quantity > 0 &&
+                event.date &&
+                !Number.isNaN(new Date(event.date).getTime())
+            )
+            .sort((a, b) => new Date(a.date) - new Date(b.date));
+
+        let used = 0;
+
+        for (const event of events) {
+
+            used += event.quantity;
+
+            if (used >= initialQuantity - 0.000001) {
+                return event.date;
+            }
+        }
+
+        return null;
+    }
+
+
     function getLoadStats(load) {
 
         const initialQuantity = number(load.initialQuantity);
@@ -1067,7 +1236,8 @@ button {
             soldCost,
             profit,
             margin,
-            remainingValue
+            remainingValue,
+            exhaustedDate: getExhaustedDate(load)
         };
     }
 
@@ -1174,6 +1344,7 @@ button {
         renderLoadSelector();
         renderLoadDetails();
         renderHistory();
+        renderMonthlyReport();
         renderClients();
         renderCreditors();
     }
@@ -1186,7 +1357,13 @@ button {
 
         select.innerHTML = '<option value="">Seleziona carico</option>';
 
-        data.loads.forEach(load => {
+        const availableLoads = data.loads
+            .filter(load => getLoadStats(load).remaining > 0)
+            .sort((a, b) =>
+                getLoadStats(b).remaining - getLoadStats(a).remaining
+            );
+
+        availableLoads.forEach(load => {
 
             const stats = getLoadStats(load);
             const option = document.createElement("option");
@@ -1197,7 +1374,7 @@ button {
             select.appendChild(option);
         });
 
-        if (data.loads.some(load => load.id === currentValue)) {
+        if (availableLoads.some(load => load.id === currentValue)) {
             select.value = currentValue;
         }
     }
@@ -1219,7 +1396,9 @@ button {
             const stats = getLoadStats(load);
             const card = document.createElement("div");
 
-            card.className = "load-card";
+            const isExhausted = stats.remaining <= 0 && stats.initialQuantity > 0;
+
+            card.className = "load-card" + (isExhausted ? " exhausted" : "");
 
             const isEditing = editingLoadId === load.id;
 
@@ -1233,7 +1412,12 @@ button {
 
                     <div class="load-name">${escapeHtml(load.name)}</div>
 
-                    <div class="load-date">${formatDate(load.date)}</div>
+                    <div class="load-date">
+                        ${formatDate(load.date)}
+                        ${isExhausted && stats.exhaustedDate
+                            ? `<br>Esaurito: ${formatDate(stats.exhaustedDate)}`
+                            : ""}
+                    </div>
 
                 </div>
 
@@ -1423,6 +1607,13 @@ button {
         container.innerHTML = "";
 
         const history = getHistory();
+        const sales = history.filter(item => item.type === "sale");
+
+        $("historyToggle").classList.toggle("hidden", sales.length <= 5);
+
+        $("historyToggle").textContent = showAllHistory
+            ? "Mostra meno"
+            : "Mostra tutte";
 
         if (!history.length) {
 
@@ -1433,7 +1624,18 @@ button {
             return;
         }
 
-        history.forEach(item => {
+        const visibleSales = showAllHistory
+            ? sales
+            : sales.slice(0, 5);
+
+        const visibleIds = new Set(visibleSales.map(item => item.id));
+
+        // I carichi iniziali restano sempre visibili.
+        const visibleHistory = history.filter(item =>
+            item.type === "initial" || visibleIds.has(item.id)
+        );
+
+        visibleHistory.forEach(item => {
 
             const row = document.createElement("div");
 
@@ -1639,6 +1841,81 @@ button {
     }
 
 
+    function changeMonth(offset) {
+
+        selectedMonth = new Date(
+            selectedMonth.getFullYear(),
+            selectedMonth.getMonth() + offset,
+            1
+        );
+
+        renderMonthlyReport();
+    }
+
+
+    function renderMonthlyReport() {
+
+        const year = selectedMonth.getFullYear();
+        const month = selectedMonth.getMonth();
+
+        const firstDay = new Date(year, month, 1);
+        const lastDay = new Date(year, month + 1, 0);
+
+        $("monthLabel").textContent = firstDay.toLocaleDateString("it-IT", {
+            month: "long",
+            year: "numeric"
+        });
+
+        $("monthRange").textContent =
+            formatDate(firstDay) + " – " + formatDate(lastDay);
+
+        let net = 0;
+        let sold = 0;
+        let personal = 0;
+
+        data.loads.forEach(load => {
+
+            const initialQuantity = number(load.initialQuantity);
+
+            const costPerGram = initialQuantity > 0
+                ? number(load.initialCost) / initialQuantity
+                : 0;
+
+            (load.sales || []).forEach(sale => {
+
+                const date = new Date(sale.date);
+
+                if (
+                    Number.isNaN(date.getTime()) ||
+                    date.getFullYear() !== year ||
+                    date.getMonth() !== month
+                ) {
+                    return;
+                }
+
+                const quantity = number(sale.quantity);
+
+                if (isPersonalSale(sale)) {
+
+                    personal += quantity;
+
+                } else {
+
+                    sold += quantity;
+                    net += number(sale.price) - quantity * costPerGram;
+
+                }
+
+            });
+
+        });
+
+        $("monthlyNet").textContent = money(net);
+        $("monthlySold").textContent = grams(sold);
+        $("monthlyPersonal").textContent = grams(personal);
+    }
+
+
     function getClientData() {
 
         const clients = {};
@@ -1655,7 +1932,7 @@ button {
 
                 const name = String(sale.buyerName || "").trim();
 
-                if (!name) return;
+                if (!name || isPersonalSale(sale)) return;
 
                 const key = normalizeName(name);
 
@@ -1664,7 +1941,8 @@ button {
                         name: name,
                         quantity: 0,
                         revenue: 0,
-                        cost: 0
+                        cost: 0,
+                        dates: []
                     };
                 }
 
@@ -1672,11 +1950,75 @@ button {
                 clients[key].revenue += number(sale.price);
                 clients[key].cost += number(sale.quantity) * costPerGram;
 
+                const date = dateInputValue(sale.date);
+
+                if (date) {
+                    clients[key].dates.push(date);
+                }
+
             });
 
         });
 
-        return Object.values(clients).sort((a, b) => b.quantity - a.quantity);
+        return Object.values(clients).map(client => {
+
+            const dates = [...new Set(client.dates)].sort();
+
+            let averageDays = null;
+            let weeklyQuantity = null;
+            let daysSinceLast = null;
+
+            if (dates.length >= 2) {
+
+                let totalDays = 0;
+
+                for (let i = 1; i < dates.length; i++) {
+
+                    const previous = new Date(dates[i - 1] + "T00:00:00");
+                    const current = new Date(dates[i] + "T00:00:00");
+
+                    totalDays += Math.round(
+                        (current - previous) / 86400000
+                    );
+                }
+
+                averageDays = totalDays / (dates.length - 1);
+
+                const first = new Date(dates[0] + "T00:00:00");
+                const last = new Date(dates[dates.length - 1] + "T00:00:00");
+
+                const elapsedDays = Math.round(
+                    (last - first) / 86400000
+                );
+
+                if (elapsedDays > 0) {
+                    weeklyQuantity = client.quantity / elapsedDays * 7;
+                }
+            }
+
+            if (dates.length) {
+
+                const latest = new Date(
+                    dates[dates.length - 1] + "T00:00:00"
+                );
+
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+
+                daysSinceLast = Math.max(
+                    0,
+                    Math.floor((today - latest) / 86400000)
+                );
+            }
+
+            return {
+                ...client,
+                averageDays,
+                weeklyQuantity,
+                daysSinceLast
+            };
+
+        }).sort((a, b) => b.quantity - a.quantity);
     }
 
 
@@ -1700,6 +2042,18 @@ button {
             const margin = client.revenue > 0
                 ? (net / client.revenue) * 100
                 : 0;
+
+            const averageDays = client.averageDays !== null
+                ? client.averageDays.toFixed(1).replace(".", ",") + " giorni"
+                : "Non disponibile";
+
+            const weeklyQuantity = client.weeklyQuantity !== null
+                ? grams(client.weeklyQuantity)
+                : "Non disponibile";
+
+            const daysSinceLast = client.daysSinceLast !== null
+                ? client.daysSinceLast + " giorni"
+                : "Non disponibile";
 
             const card = document.createElement("div");
 
@@ -1739,6 +2093,21 @@ button {
                     <div class="load-stat">
                         <div class="load-stat-label">Margine</div>
                         <div class="load-stat-value">${percentage(margin)}</div>
+                    </div>
+
+                    <div class="load-stat">
+                        <div class="load-stat-label">Frequenza media acquisti</div>
+                        <div class="load-stat-value">${averageDays}</div>
+                    </div>
+
+                    <div class="load-stat">
+                        <div class="load-stat-label">Quantità media ogni 7 giorni</div>
+                        <div class="load-stat-value">${weeklyQuantity}</div>
+                    </div>
+
+                    <div class="load-stat">
+                        <div class="load-stat-label">Ultimo acquisto</div>
+                        <div class="load-stat-value">${daysSinceLast}</div>
                     </div>
 
                 </div>
@@ -1904,6 +2273,18 @@ button {
     $("salePrice").addEventListener("input", updateSaleAmounts);
     $("saleReceived").addEventListener("input", updateSaleAmounts);
     $("salePaid").addEventListener("change", updateSaleAmounts);
+
+
+    $("previousMonth").addEventListener("click", () => changeMonth(-1));
+    $("nextMonth").addEventListener("click", () => changeMonth(1));
+
+
+    $("historyToggle").addEventListener("click", () => {
+
+        showAllHistory = !showAllHistory;
+        renderHistory();
+
+    });
 
 
     $("creditorsList").addEventListener("click", event => {
@@ -2381,6 +2762,13 @@ button {
 
         editingLoadId = null;
         editingSaleId = null;
+        showAllHistory = false;
+
+        selectedMonth = new Date(
+            new Date().getFullYear(),
+            new Date().getMonth(),
+            1
+        );
 
         saveData();
 
