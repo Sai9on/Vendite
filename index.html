@@ -2047,8 +2047,6 @@ button {
             if (dates.length >= 2) {
 
                 let totalDays = 0;
-                let totalDailyConsumption = 0;
-                let intervalCount = 0;
 
                 for (let i = 1; i < dates.length; i++) {
 
@@ -2060,18 +2058,6 @@ button {
                     );
 
                     totalDays += intervalDays;
-
-                    if (intervalDays > 0) {
-
-                        const previousQuantity =
-                            client.quantitiesByDate[dates[i - 1]] || 0;
-
-                        const dailyConsumption =
-                            previousQuantity / intervalDays;
-
-                        totalDailyConsumption += dailyConsumption;
-                        intervalCount++;
-                    }
                 }
 
                 averageDays = totalDays / (dates.length - 1);
@@ -2084,16 +2070,21 @@ button {
                 );
 
                 if (elapsedDays > 0) {
+
                     weeklyQuantity = client.quantity / elapsedDays * 7;
-                }
 
-                if (intervalCount > 0) {
+                    let previousQuantity = 0;
 
-                    const averageDailyConsumption =
-                        totalDailyConsumption / intervalCount;
+                    for (let i = 0; i < dates.length - 1; i++) {
+                        previousQuantity +=
+                            client.quantitiesByDate[dates[i]] || 0;
+                    }
 
                     const lastQuantity =
                         client.quantitiesByDate[dates[dates.length - 1]] || 0;
+
+                    const averageDailyConsumption =
+                        previousQuantity / elapsedDays;
 
                     if (averageDailyConsumption > 0 && lastQuantity > 0) {
 
