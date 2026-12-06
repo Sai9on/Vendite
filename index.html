@@ -653,8 +653,6 @@ button {
 
         <div id="dashboardContent">
 
-            <div class="load-filter" id="loadFilter"></div>
-
             <div class="big-stat">
                 <div class="label">Quantità rimanente</div>
                 <div class="value" id="remaining">0 g</div>
@@ -725,7 +723,10 @@ button {
                 </div>
             </div>
 
-            <div class="load-details hidden" id="loadDetails"></div>
+            <div class="load-details hidden" id="loadDetails">
+                <div class="load-filter" id="loadFilter"></div>
+                <div id="loadCards"></div>
+            </div>
 
         </div>
     </div>
@@ -1502,7 +1503,7 @@ button {
 
     function renderLoadDetails() {
 
-        const container = $("loadDetails");
+        const container = $("loadCards");
 
         container.innerHTML = "";
 
