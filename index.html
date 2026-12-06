@@ -264,6 +264,20 @@ button {
     accent-color: #111;
 }
 
+.load-filter-action {
+    width: 100%;
+    min-height: 40px;
+    margin-top: 4px;
+    padding: 9px 12px;
+    border: 0;
+    border-radius: 11px;
+    background: #e8e8ed;
+    color: #333;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
 .load-card {
     background: #f7f7fa;
     border-radius: 17px;
@@ -1308,6 +1322,25 @@ button {
 
             container.appendChild(label);
         });
+
+        const button = document.createElement("button");
+
+        button.type = "button";
+        button.className = "load-filter-action";
+        button.textContent = "Seleziona solo carichi residui";
+
+        button.addEventListener("click", () => {
+
+            selectedLoadIds = new Set(
+                data.loads
+                    .filter(load => getLoadStats(load).remaining > 0)
+                    .map(load => load.id)
+            );
+
+            update();
+        });
+
+        container.appendChild(button);
     }
 
 
