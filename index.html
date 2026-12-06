@@ -236,6 +236,34 @@ button {
     margin-top: 15px;
 }
 
+.load-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 14px 0;
+}
+
+.load-filter label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+    padding: 9px 11px;
+    border-radius: 11px;
+    background: #f1f1f5;
+    color: #333;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.load-filter input {
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    accent-color: #111;
+}
+
 .load-card {
     background: #f7f7fa;
     border-radius: 17px;
@@ -625,6 +653,8 @@ button {
 
         <div id="dashboardContent">
 
+            <div class="load-filter" id="loadFilter"></div>
+
             <div class="big-stat">
                 <div class="label">Quantità rimanente</div>
                 <div class="value" id="remaining">0 g</div>
@@ -892,6 +922,7 @@ button {
     let editingLoadId = null;
     let editingSaleId = null;
     let showAllHistory = false;
+    let selectedLoadIds = new Set();
 
     let selectedMonth = new Date(
         new Date().getFullYear(),
@@ -1242,6 +1273,43 @@ button {
     }
 
 
+    function getSelectedLoads() {
+        return data.loads.filter(load => selectedLoadIds.has(load.id));
+    }
+
+
+    function renderLoadFilter() {
+
+        const container = $("loadFilter");
+
+        container.innerHTML = "";
+
+        data.loads.forEach(load => {
+
+            const label = document.createElement("label");
+            const checkbox = document.createElement("input");
+
+            checkbox.type = "checkbox";
+            checkbox.checked = selectedLoadIds.has(load.id);
+            checkbox.addEventListener("change", () => {
+
+                if (checkbox.checked) {
+                    selectedLoadIds.add(load.id);
+                } else {
+                    selectedLoadIds.delete(load.id);
+                }
+
+                update();
+            });
+
+            label.appendChild(checkbox);
+            label.appendChild(document.createTextNode(load.name));
+
+            container.appendChild(label);
+        });
+    }
+
+
     function getLoadStats(load) {
 
         const initialQuantity = number(load.initialQuantity);
@@ -1303,7 +1371,7 @@ button {
         let remaining = 0;
         let remainingValue = 0;
 
-        data.loads.forEach(load => {
+        getSelectedLoads().forEach(load => {
 
             const stats = getLoadStats(load);
 
@@ -1347,11 +1415,13 @@ button {
     }
 
 
-    function getUnpaidTotal() {
+    function getUnpaidTotal(selectedOnly = false) {
 
         let total = 0;
 
-        data.loads.forEach(load => {
+        const loads = selectedOnly ? getSelectedLoads() : data.loads;
+
+        loads.forEach(load => {
 
             load.sales.forEach(sale => {
 
@@ -1392,6 +1462,7 @@ button {
         $("progress").style.width = progress + "%";
         $("progressText").textContent = percentage(progress);
 
+        renderLoadFilter();
         renderLoadSelector();
         renderLoadDetails();
         renderHistory();
@@ -1901,7 +1972,7 @@ button {
         $("historyTotal").innerHTML = `
             <div class="history-total">
                 Totale venduto: ${money(stats.revenue)}
-                <span>(${money(getUnpaidTotal())} da ricevere)</span>
+                <span>(${money(getUnpaidTotal(true))} da ricevere)</span>
             </div>
         `;
     }
@@ -1939,7 +2010,7 @@ button {
         let sold = 0;
         let personal = 0;
 
-        data.loads.forEach(load => {
+        getSelectedLoads().forEach(load => {
 
             const initialQuantity = number(load.initialQuantity);
 
@@ -2000,7 +2071,7 @@ button {
 
         const clients = {};
 
-        data.loads.forEach(load => {
+        getSelectedLoads().forEach(load => {
 
             const initialQuantity = number(load.initialQuantity);
 
@@ -2057,6 +2128,9 @@ button {
 
         });
 
+        const todayString = dateInputValue(new Date());
+        const today = new Date(todayString + "T00:00:00");
+
         return Object.values(clients).map(client => {
 
             const dates = [...new Set(client.dates)].sort();
@@ -2084,11 +2158,12 @@ button {
 
             const forecastDates = [
                 ...new Set(client.forecastDates)
-            ].sort();
+            ].filter(date => date <= todayString).sort();
 
             let averagePurchaseQuantity = null;
             let averageDailyConsumption = null;
             let lastPurchase = null;
+            let daysSinceLastPurchase = null;
             let nextPurchaseDate = null;
 
             if (forecastDates.length > 0) {
@@ -2103,56 +2178,45 @@ button {
                 averagePurchaseQuantity =
                     totalForecastQuantity / forecastDates.length;
 
+                const firstDate = forecastDates[0];
                 const lastDate = forecastDates[forecastDates.length - 1];
 
                 const lastQuantity =
                     client.forecastQuantitiesByDate[lastDate] || 0;
+
+                const first = new Date(firstDate + "T00:00:00");
+                const last = new Date(lastDate + "T00:00:00");
 
                 lastPurchase = {
                     date: lastDate,
                     quantity: lastQuantity
                 };
 
-                if (forecastDates.length >= 2) {
+                daysSinceLastPurchase = Math.round(
+                    (today - last) / 86400000
+                );
 
-                    const first = new Date(
-                        forecastDates[0] + "T00:00:00"
-                    );
+                const elapsedDays = Math.round(
+                    (today - first) / 86400000
+                );
 
-                    const last = new Date(
-                        lastDate + "T00:00:00"
-                    );
+                if (elapsedDays > 0) {
 
-                    const elapsedDays = Math.round(
-                        (last - first) / 86400000
-                    );
+                    averageDailyConsumption =
+                        totalForecastQuantity / elapsedDays;
 
-                    let consumedQuantity = 0;
+                    if (averageDailyConsumption > 0 && lastQuantity > 0) {
 
-                    for (let i = 0; i < forecastDates.length - 1; i++) {
+                        const estimatedDays =
+                            Math.round(lastQuantity / averageDailyConsumption);
 
-                        consumedQuantity +=
-                            client.forecastQuantitiesByDate[forecastDates[i]] || 0;
-                    }
+                        const estimatedDate = new Date(last);
 
-                    if (elapsedDays > 0) {
+                        estimatedDate.setDate(
+                            estimatedDate.getDate() + estimatedDays
+                        );
 
-                        averageDailyConsumption =
-                            consumedQuantity / elapsedDays;
-
-                        if (averageDailyConsumption > 0 && lastQuantity > 0) {
-
-                            const estimatedDays =
-                                lastQuantity / averageDailyConsumption;
-
-                            const estimatedDate = new Date(last);
-
-                            estimatedDate.setDate(
-                                estimatedDate.getDate() + Math.round(estimatedDays)
-                            );
-
-                            nextPurchaseDate = estimatedDate;
-                        }
+                        nextPurchaseDate = estimatedDate;
                     }
                 }
             }
@@ -2163,6 +2227,7 @@ button {
                 averagePurchaseQuantity,
                 averageDailyConsumption,
                 lastPurchase,
+                daysSinceLastPurchase,
                 nextPurchaseDate
             };
 
@@ -2201,15 +2266,28 @@ button {
 
             const averageDailyConsumption = client.averageDailyConsumption !== null
                 ? grams(client.averageDailyConsumption) + " / giorno"
-                : "Dati insufficienti";
+                : "Non disponibile";
 
-            const lastPurchase = client.lastPurchase
-                ? formatDate(client.lastPurchase.date) + " · " + grams(client.lastPurchase.quantity)
+            const daysSinceLastPurchase = client.daysSinceLastPurchase !== null
+                ? client.daysSinceLastPurchase + " giorni"
+                : "Non disponibile";
+
+            const lastPurchaseDate = client.lastPurchase
+                ? formatDate(client.lastPurchase.date)
+                : "Non disponibile";
+
+            const lastPurchaseQuantity = client.lastPurchase
+                ? grams(client.lastPurchase.quantity)
                 : "Non disponibile";
 
             const nextPurchase = client.nextPurchaseDate
                 ? formatDate(client.nextPurchaseDate)
-                : "Dati insufficienti";
+                : "Non disponibile";
+
+            const nextPurchaseStyle = client.nextPurchaseDate &&
+                dateInputValue(client.nextPurchaseDate) < dateInputValue(new Date())
+                ? "color:#d00"
+                : "";
 
             const card = document.createElement("div");
 
@@ -2281,13 +2359,23 @@ button {
                         </div>
 
                         <div class="load-stat">
-                            <div class="load-stat-label">Ultimo acquisto</div>
-                            <div class="load-stat-value">${lastPurchase}</div>
+                            <div class="load-stat-label">Giorni dall'ultimo acquisto</div>
+                            <div class="load-stat-value">${daysSinceLastPurchase}</div>
+                        </div>
+
+                        <div class="load-stat">
+                            <div class="load-stat-label">Data ultimo acquisto</div>
+                            <div class="load-stat-value">${lastPurchaseDate}</div>
+                        </div>
+
+                        <div class="load-stat">
+                            <div class="load-stat-label">Quantità ultimo acquisto</div>
+                            <div class="load-stat-value">${lastPurchaseQuantity}</div>
                         </div>
 
                         <div class="load-stat">
                             <div class="load-stat-label">Stima prossimo acquisto</div>
-                            <div class="load-stat-value">${nextPurchase}</div>
+                            <div class="load-stat-value" style="${nextPurchaseStyle}">${nextPurchase}</div>
                         </div>
 
                     </div>
@@ -2297,6 +2385,23 @@ button {
 
             container.appendChild(card);
         });
+    }
+
+
+    function scheduleDailyClientRefresh() {
+
+        const now = new Date();
+
+        const next = new Date(
+            now.getFullYear(),
+            now.getMonth(),
+            now.getDate() + 1
+        );
+
+        setTimeout(() => {
+            renderClients();
+            scheduleDailyClientRefresh();
+        }, next - now + 100);
     }
 
 
@@ -2666,6 +2771,7 @@ button {
         };
 
         data.loads.push(newLoad);
+        selectedLoadIds.add(newLoad.id);
 
         saveData();
         update();
@@ -2990,6 +3096,8 @@ button {
             creditorPayments: {}
         };
 
+        selectedLoadIds.clear();
+
         editingLoadId = null;
         editingSaleId = null;
         showAllHistory = false;
@@ -3035,8 +3143,11 @@ button {
     // ATTENDE IL RECUPERO DEI DATI PRIMA DI AVVIARE L'APP
     loadData().then(() => {
 
+        selectedLoadIds = new Set(data.loads.map(load => load.id));
+
         update();
         updateSaleAmounts();
+        scheduleDailyClientRefresh();
 
     });
 
